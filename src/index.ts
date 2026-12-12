@@ -12,10 +12,14 @@ import pkg from "../package.json";
 import { Search } from "./routes/search";
 import { Bgm } from "./routes/bgm";
 import { loadConfig } from "./config";
+import { getClientIp, IpBlocker } from "./config/ipBlock";
 const db = new Database('db/database.db');
 initDB(db);
 
-const user=new User(db);
+const ipBlocker = new IpBlocker(db);
+ipBlocker.startCleanup();
+
+const user=new User(db, ipBlocker);
 const list=new List(db);
 const bgm=new Bgm(db);
 const downloader=new Downloader(db);
@@ -54,7 +58,7 @@ const app = new Elysia()
 
 .get('/api/init', () => user.checkInit())
 .post("/api/register", ({ body }) => user.register(body))
-.post("/api/login", ({ body, cookie }) => user.login(body, cookie))
+.post("/api/login", ({ body, cookie, server, request, headers }) => user.login(body, cookie, getClientIp(server, request, headers)))
 .post("/api/logout", ({ cookie }) => user.logout(cookie))
 .get("/api/refresh", ({ cookie }) => refresh(cookie))
 .post("/api/changePassword", ({ body, headers }) => user.changePassword(body, headers))

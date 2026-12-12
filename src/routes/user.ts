@@ -4,12 +4,15 @@ import { nanoid } from "nanoid";
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { getRefreshSecret, getAccessSecret, updateSecrets } from "../config";
+import { IpBlocker } from "../config/ipBlock";
 
 export class User{
   private db: Database;
+  private ipBlocker: IpBlocker;
 
-  constructor(db: Database) {
+  constructor(db: Database, ipBlocker?: IpBlocker) {
     this.db = db;
+    this.ipBlocker = ipBlocker ?? new IpBlocker(db);
   }
 
   // 检查是否需要注册(true/false)
@@ -48,7 +51,13 @@ export class User{
   }
 
   // 登录
-  async login(body: any, cookie: any): Promise<ResponseType>{
+  async login(body: any, cookie: any, ip: string = ""): Promise<ResponseType>{
+    const blockState = this.ipBlocker.check(ip);
+    if (blockState.blocked) {
+      const minutes = Math.max(1, Math.ceil(blockState.retryAfterMs / 60000));
+      return ToResponse(false, `登录失败次数过多，请在 ${minutes} 分钟后再试`);
+    }
+
     if (!body || !body.username || !body.password) {
       return ToResponse(false, "参数不正确");
     }
@@ -57,12 +66,16 @@ export class User{
 
     const user = this.db.prepare("SELECT password FROM user WHERE username = ?").get(username) as any;
     if (!user) {
+      this.ipBlocker.recordFailure(ip);
       return ToResponse(false, "用户名或密码不正确");
     }
     const match = bcrypt.compareSync(password, user.password);
     if (!match) {
+      this.ipBlocker.recordFailure(ip);
       return ToResponse(false, "用户名或密码不正确");
     }
+
+    this.ipBlocker.recordSuccess(ip);
 
     const accessToken=jwt.sign(
       {

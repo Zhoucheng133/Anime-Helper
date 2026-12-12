@@ -8,6 +8,7 @@ export function initDB(db: Database){
   initDownloaderConfigTable(db);
   initDownloaderListTable(db);
   initDownloaderExcludeTable(db);
+  initIpBlockTable(db);
 }
 
 function initUserTable(db: Database){
@@ -122,6 +123,18 @@ function initDownloaderExcludeTable(db: Database){
     CREATE TABLE IF NOT EXISTS downloader_exclude (
       id TEXT PRIMARY KEY,
       key TEXT
+    )
+  `).run()
+}
+
+function initIpBlockTable(db: Database){
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS ip_block (
+      ip TEXT PRIMARY KEY,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      first_fail_at INTEGER NOT NULL,
+      last_fail_at INTEGER NOT NULL,
+      blocked_until INTEGER NOT NULL DEFAULT 0
     )
   `).run()
 }
