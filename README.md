@@ -30,8 +30,8 @@
 ### 列表
 - 手动添加已完结的番剧，并且可以编辑观看进度
 - 手动添加更新中的番剧，你需要添加更新周和已更新的集数，自动计算已经更新的集数
-- 通过Bangmi搜索查看番剧信息
-- 从Bangumi中搜索标题自动添加
+- 通过 Bangumi 搜索查看番剧简介、评分、放送日期和制作信息
+- 在添加弹窗中选择手动添加，或从 Bangumi 搜索并导入番剧信息
 - 你也可以从`每日放送`页面中自动添加更新中的番剧
 - 筛选番剧列表，分类方式有`所有`, `进行中`(没看完的), `更新中`, `已完结`, `已看完`, `搜索`和`更新周`
 
@@ -57,28 +57,33 @@
 
 ## 截图
 
+以下截图使用示例数据，番剧资料和封面来自 [Bangumi](https://bgm.tv/)。
+
 ### 列表
 
-<img src="./demo/list1.png" height="400" />
-<img src="./demo/list2.png" height="400" />
+![追番列表、筛选与观看进度](./screenshots/list1.png)
+
+![在添加番剧弹窗中从 Bangumi 搜索](./screenshots/list2.png)
 
 ### 每日放送
 
-<img src="./demo/calendar1.png" height="400" />
-<img src="./demo/calendar2.png" height="400" />
+![按星期浏览番剧与已添加标记](./screenshots/calendar1.png)
+
+![番剧详情、评分、剧情简介和制作信息](./screenshots/calendar2.png)
 
 ### 最近更新
 
-<img src="./demo/recent1.png" height="400" />
+![最近更新的资源、字幕组和视频规格](./screenshots/recent1.png)
 
 ### 搜索
 
-<img src="./demo/search1.png" height="400" />
+![按番剧名称搜索资源](./screenshots/search1.png)
 
 ### 下载器
 
-<img src="./demo/downloader1.png" height="400" />
-<img src="./demo/downloader2.png" height="400" />
+![自动下载列表与排除关键字](./screenshots/downloader1.png)
+
+![下载器连接和 RSS 更新设置](./screenshots/downloader2.png)
 
 ## 快速开始
 
