@@ -18,21 +18,27 @@ interface BgmSearchItem{
   image: string,
 }
 
-interface BgmItem{
-  title: string,
-  id: string,
-  score: number,
-  updates: number,
-  eps: number,
-  image: string,
-  weekday: number,
+interface InfoboxEntry {
+  key: string;
+  value: string | { v: string }[];
 }
 
-interface BgmEpisode{
-  updates: number,
-  eps: number,
-  weekday: number,
+function subjectDetails(subject: { infobox?: InfoboxEntry[]; tags?: { name: string }[] }) {
+  const fields = new Map((subject.infobox ?? []).map(({ key, value }) => [
+    key, Array.isArray(value) ? value.map(entry => entry.v).filter(Boolean).join('、') : value
+  ]));
+  return {
+    director: fields.get('导演'),
+    studio: fields.get('动画制作'),
+    originalWork: fields.get('原作'),
+    music: fields.get('音乐'),
+    broadcastDay: fields.get('放送星期'),
+    endDate: fields.get('播放结束') || fields.get('放送结束'),
+    tags: (subject.tags ?? []).slice(0, 6).map(tag => tag.name),
+  };
 }
+
+const headers = { 'User-Agent': 'Zhoucheng133/Anime-Helper (https://github.com/Zhoucheng133/Anime-Helper)' };
 
 export class Bgm{
   private db: Database;
@@ -106,7 +112,7 @@ export class Bgm{
           title: item['name_cn'].length==0 ? item['name'] : item['name_cn'],
           id: item['id'].toString(),
           eps: item['eps'],
-          image: item['images']['common'].replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain)
+          image: item.images?.common?.replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain) ?? ''
         }
       })
     } catch (error) {
@@ -116,60 +122,54 @@ export class Bgm{
     return ToResponse(true, list);
   }
 
-  async getEps(id: string): Promise<BgmEpisode>{
-    let eps=0;
-    let updates=0;
-    let day=0;
-    try {
-      const response=(await axios.get(`${bgmAPI}/v0/episodes?subject_id=${id}`, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
-      })).data;
-      const ls=response['data'];
-      const airdate=ls[0]['airdate'];
-      day=dayjs(airdate).day()
-      for(let item of ls){
-        if(item.type==0){
-          eps+=1;
-        }
-        if(this.isDatePassed(item['airdate'])){
-          updates+=1;
-        }
+  async getEps(id: string) {
+    let updates = 0;
+    let weekday: number | undefined;
+    let eps = 0;
+    let offset = 0;
+    do {
+      const { data } = await axios.get(`${bgmAPI}/v0/episodes`, {
+        headers,
+        params: { subject_id: id, type: 0, ...(offset ? { offset } : {}) },
+        timeout: 8000,
+      });
+      eps = data.total;
+      if (!data.data.length) break;
+      for (const episode of data.data) {
+        if (episode.type !== 0 || !episode.airdate) continue;
+        if (weekday == null && dayjs(episode.airdate).isValid()) weekday = dayjs(episode.airdate).day();
+        if (this.isDatePassed(episode.airdate)) updates++;
       }
-    }catch(_){}
-    return {
-      weekday: day,
-      updates: updates,
-      eps: eps,
-    }
+      offset += data.data.length;
+    } while (offset < eps);
+    return { weekday, updates, eps };
   }
 
-  async info(id: string): Promise<ResponseType>{
-
+  async info(id: string): Promise<ResponseType> {
+    if (!/^\d+$/.test(id)) return ToResponse(false, '无效的条目 ID');
     try {
-      const response=(await axios.get(`${bgmAPI}/v0/subjects/${id}`, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
-      })).data;
-
-      const epData=await this.getEps(id);
-
-      return {
-        ok: true,
-        msg: <BgmItem>{
-          title: response['name_cn'].length==0 ? response['name'] : response['name_cn'],
-          id: response['id'].toString(),
-          score: response['rating']['score'],
-          updates: epData.updates,
-          eps: epData.eps,
-          image: response['images']['common'].replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain),
-          weekday: epData.weekday,
-        }
-      }
-    } catch (error) {
-      return ToResponse(false, error);
+      const [{ data: subject }, episodes] = await Promise.all([
+        axios.get(`${bgmAPI}/v0/subjects/${id}`, { headers, timeout: 10000 }),
+        this.getEps(id).catch(() => undefined),
+      ]);
+      return ToResponse(true, {
+        id: String(subject.id),
+        title: subject.name_cn || subject.name,
+        originalTitle: subject.name,
+        summary: subject.summary?.trim(),
+        platform: subject.platform,
+        date: subject.date,
+        image: subject.images?.common?.replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain) ?? '',
+        score: subject.rating?.score ?? 0,
+        rank: subject.rating?.rank,
+        votes: subject.rating?.total,
+        eps: episodes?.eps || subject.eps || 0,
+        updates: episodes?.updates ?? null,
+        weekday: episodes?.weekday,
+        ...subjectDetails(subject),
+      });
+    } catch {
+      return ToResponse(false, '无法获取 Bangumi 条目，请稍后重试');
     }
   }
 }
