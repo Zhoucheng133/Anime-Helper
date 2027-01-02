@@ -534,8 +534,14 @@ export class Downloader{
     
     try {
       const data=body.data as DownloaderConfigType;
-      this.db.prepare(`INSERT OR REPLACE INTO downloader_config (id, link, secret, freq, type, client, username) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run("0", data.link, data.secret, data.freq, data.type, data.client, data.username??"");
+      const { saverunning } = body.data;
+      this.db.transaction(() => {
+        this.db.prepare(`INSERT OR REPLACE INTO downloader_config (id, link, secret, freq, type, client, username) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+          .run("0", data.link, data.secret, data.freq, data.type, data.client, data.username??"");
+        if (typeof saverunning === "boolean") {
+          this.db.prepare("UPDATE config SET saverunning = ? WHERE id = '0'").run(saverunning ? 1 : 0);
+        }
+      })();
     } catch (error) {
       return ToResponse(false, error);
     }

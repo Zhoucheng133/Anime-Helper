@@ -5,6 +5,7 @@ export function initDB(db: Database){
   initUserTable(db);
   initListTable(db);
   initConfigTable(db);
+  initBgmConfigTable(db);
   initDownloaderConfigTable(db);
   initDownloaderListTable(db);
   initDownloaderExcludeTable(db);
@@ -92,6 +93,16 @@ function initConfigTable(db: Database){
   if (!row) {
     db.prepare(`INSERT INTO config (id, running, saverunning) VALUES ('0', 0, 1)`).run();
   }
+}
+
+function initBgmConfigTable(db: Database){
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS bgm_config (
+      id INTEGER PRIMARY KEY CHECK (id = 0),
+      bgmAPI TEXT NOT NULL,
+      bgmLain TEXT NOT NULL
+    )
+  `).run();
 }
 
 function initDownloaderConfigTable(db: Database){

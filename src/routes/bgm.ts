@@ -2,7 +2,7 @@ import axios from "axios";
 import Database from "bun:sqlite";
 import { ResponseType, ToResponse } from "./types";
 import dayjs from "dayjs";
-import { bgmAPI, bgmLain } from "../config/url";
+import { coverUrl, getBgmConfig, getBgmUrls, parseProxy } from "../config/url";
 
 interface CalendarItem{
   id: number,
@@ -47,6 +47,35 @@ export class Bgm{
     this.db = db;
   }
 
+  getConfig(): ResponseType {
+    return ToResponse(true, {
+      ...getBgmConfig(this.db),
+      env: {
+        bgmAPI: process.env.bgmAPI || "",
+        bgmLain: process.env.bgmLain || "",
+      },
+    });
+  }
+
+  saveConfig(body: unknown): ResponseType {
+    if (!body || typeof body !== "object" || !("bgmAPI" in body) || !("bgmLain" in body)) {
+      return ToResponse(false, "请同时提交 API 和图片代理设置");
+    }
+    const bgmAPI = parseProxy(body.bgmAPI);
+    const bgmLain = parseProxy(body.bgmLain);
+    if (bgmAPI === undefined || bgmLain === undefined) {
+      const label = bgmAPI === undefined ? "API" : "图片";
+      return ToResponse(false, `${label} 代理地址无效，请填写 HTTP(S) 地址，不含账号、密码、查询参数或片段`);
+    }
+    try {
+      this.db.query("INSERT OR REPLACE INTO bgm_config (id, bgmAPI, bgmLain) VALUES (0, ?, ?)")
+        .run(bgmAPI, bgmLain);
+      return ToResponse(true, "");
+    } catch {
+      return ToResponse(false, "保存 Bangumi 代理设置失败");
+    }
+  }
+
   isDatePassed(dateString: string): boolean {
     const inputDate = new Date(dateString);
     const today = new Date();
@@ -56,8 +85,11 @@ export class Bgm{
 
   async calendar(): Promise<ResponseType>{
     let ls: CalendarItem[][] = [];
+    
     try {
+      const { bgmAPI, bgmLain } = getBgmUrls(this.db);
       const response = (await axios.get(`${bgmAPI}/calendar`, {
+        timeout: 10000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
           'Content-Type': "application/json",
@@ -74,14 +106,14 @@ export class Bgm{
         id: item.id,
         title: item.name_cn.length === 0 ? item.name : item.name_cn,
         added: existingTitlesSet.has(item.name_cn.length === 0 ? item.name : item.name_cn),
-        image: item.images?.common.replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain)
+        image: coverUrl(item.images?.common, bgmLain)
       })));
       const lastDay = ls.pop();
       if (lastDay) {
         ls.unshift(lastDay);
       }
-    } catch (error) {
-      return ToResponse(false, error);
+    } catch {
+      return ToResponse(false, "无法获取每日放送，请检查网络或 BGM 代理设置");
     }
 
     return ToResponse(true, ls);
@@ -96,12 +128,14 @@ export class Bgm{
     let list: BgmSearchItem[]=[];
 
     try {
+      const { bgmAPI, bgmLain } = getBgmUrls(this.db);
       const {data: result}=await axios.post(`${bgmAPI}/v0/search/subjects`, {
         keyword: keyword,
         filter: {
           type: [2],
         },
       }, {
+        timeout: 10000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         }
@@ -112,17 +146,17 @@ export class Bgm{
           title: item['name_cn'].length==0 ? item['name'] : item['name_cn'],
           id: item['id'].toString(),
           eps: item['eps'],
-          image: item.images?.common?.replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain) ?? ''
+          image: coverUrl(item.images?.common, bgmLain)
         }
       })
-    } catch (error) {
-      return ToResponse(false, error);
+    } catch {
+      return ToResponse(false, "无法搜索 Bangumi 条目，请检查网络或 BGM 代理设置");
     }
 
     return ToResponse(true, list);
   }
 
-  async getEps(id: string) {
+  private async getEps(id: string, bgmAPI: string) {
     let updates = 0;
     let weekday: number | undefined;
     let eps = 0;
@@ -148,9 +182,10 @@ export class Bgm{
   async info(id: string): Promise<ResponseType> {
     if (!/^\d+$/.test(id)) return ToResponse(false, '无效的条目 ID');
     try {
+      const { bgmAPI, bgmLain } = getBgmUrls(this.db);
       const [{ data: subject }, episodes] = await Promise.all([
         axios.get(`${bgmAPI}/v0/subjects/${id}`, { headers, timeout: 10000 }),
-        this.getEps(id).catch(() => undefined),
+        this.getEps(id, bgmAPI).catch(() => undefined),
       ]);
       return ToResponse(true, {
         id: String(subject.id),
@@ -159,7 +194,7 @@ export class Bgm{
         summary: subject.summary?.trim(),
         platform: subject.platform,
         date: subject.date,
-        image: subject.images?.common?.replace(/^https?:\/\/lain\.bgm\.tv/, bgmLain) ?? '',
+        image: coverUrl(subject.images?.common, bgmLain),
         score: subject.rating?.score ?? 0,
         rank: subject.rating?.rank,
         votes: subject.rating?.total,

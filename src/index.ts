@@ -74,6 +74,9 @@ const app = new Elysia()
 .post("/api/list/unbind", ({ body })=>list.unbind(body))
 .delete("/api/list/del/:id", ({params: { id }})=>list.del(id))
 
+.get("/api/bgm/config", () => bgm.getConfig())
+.post("/api/bgm/config", ({ body }) => bgm.saveConfig(body))
+
 .get("/api/calendar/get", () => bgm.calendar())
 .get("/api/calendar/info/:id", ({params: { id }})=>bgm.info(id))
 
