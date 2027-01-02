@@ -2,7 +2,7 @@ import axios from "axios";
 import Database from "bun:sqlite";
 import { ResponseType, ToResponse } from "./types";
 import dayjs from "dayjs";
-import { coverUrl, getBgmConfig, getBgmUrls, parseProxy } from "../config/url";
+import { coverUrl, getBgmConfig, getBgmUrls, parseMirror } from "../config/url";
 
 interface CalendarItem{
   id: number,
@@ -59,20 +59,24 @@ export class Bgm{
 
   saveConfig(body: unknown): ResponseType {
     if (!body || typeof body !== "object" || !("bgmAPI" in body) || !("bgmLain" in body)) {
-      return ToResponse(false, "请同时提交 API 和图片代理设置");
+      return ToResponse(false, "请同时提交 API 和图片镜像设置");
     }
-    const bgmAPI = parseProxy(body.bgmAPI);
-    const bgmLain = parseProxy(body.bgmLain);
+    const disableMirrors = "disableMirrors" in body ? body.disableMirrors : getBgmConfig(this.db).disableMirrors;
+    if (typeof disableMirrors !== "boolean") {
+      return ToResponse(false, "镜像开关设置无效");
+    }
+    const bgmAPI = parseMirror(body.bgmAPI);
+    const bgmLain = parseMirror(body.bgmLain);
     if (bgmAPI === undefined || bgmLain === undefined) {
       const label = bgmAPI === undefined ? "API" : "图片";
-      return ToResponse(false, `${label} 代理地址无效，请填写 HTTP(S) 地址，不含账号、密码、查询参数或片段`);
+      return ToResponse(false, `${label} 镜像地址无效，请填写 HTTP(S) 地址，不含账号、密码、查询参数或片段`);
     }
     try {
-      this.db.query("INSERT OR REPLACE INTO bgm_config (id, bgmAPI, bgmLain) VALUES (0, ?, ?)")
-        .run(bgmAPI, bgmLain);
+      this.db.query("INSERT OR REPLACE INTO bgm_config (id, bgmAPI, bgmLain, disableMirrors) VALUES (0, ?, ?, ?)")
+        .run(bgmAPI, bgmLain, disableMirrors ? 1 : 0);
       return ToResponse(true, "");
     } catch {
-      return ToResponse(false, "保存 Bangumi 代理设置失败");
+      return ToResponse(false, "保存 Bangumi 镜像设置失败");
     }
   }
 
@@ -113,7 +117,7 @@ export class Bgm{
         ls.unshift(lastDay);
       }
     } catch {
-      return ToResponse(false, "无法获取每日放送，请检查网络或 BGM 代理设置");
+      return ToResponse(false, "无法获取每日放送，请检查网络或 BGM 镜像设置");
     }
 
     return ToResponse(true, ls);
@@ -150,7 +154,7 @@ export class Bgm{
         }
       })
     } catch {
-      return ToResponse(false, "无法搜索 Bangumi 条目，请检查网络或 BGM 代理设置");
+      return ToResponse(false, "无法搜索 Bangumi 条目，请检查网络或 BGM 镜像设置");
     }
 
     return ToResponse(true, list);

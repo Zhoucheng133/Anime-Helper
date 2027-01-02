@@ -100,9 +100,15 @@ function initBgmConfigTable(db: Database){
     CREATE TABLE IF NOT EXISTS bgm_config (
       id INTEGER PRIMARY KEY CHECK (id = 0),
       bgmAPI TEXT NOT NULL,
-      bgmLain TEXT NOT NULL
+      bgmLain TEXT NOT NULL,
+      disableMirrors INTEGER NOT NULL DEFAULT 0
     )
   `).run();
+
+  const columns = db.query<{ name: string }, []>("PRAGMA table_info(bgm_config)").all();
+  if (!columns.some(column => column.name === "disableMirrors")) {
+    db.run("ALTER TABLE bgm_config ADD COLUMN disableMirrors INTEGER NOT NULL DEFAULT 0");
+  }
 }
 
 function initDownloaderConfigTable(db: Database){

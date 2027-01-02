@@ -1,25 +1,34 @@
 import type Database from "bun:sqlite";
 
-export interface BgmConfig {
+interface BgmUrls {
   bgmAPI: string;
   bgmLain: string;
 }
 
-export function getBgmConfig(db: Database): BgmConfig {
-  return db.query<BgmConfig, []>("SELECT bgmAPI, bgmLain FROM bgm_config WHERE id = 0").get()
-    ?? { bgmAPI: "", bgmLain: "" };
-}
+const official: BgmUrls = { bgmAPI: "https://api.bgm.tv", bgmLain: "https://lain.bgm.tv" };
 
-export function getBgmUrls(db: Database): BgmConfig {
-  const config = getBgmConfig(db);
+export function getBgmConfig(db: Database) {
+  const row = db.query<BgmUrls & { disableMirrors: number }, []>(
+    "SELECT bgmAPI, bgmLain, disableMirrors FROM bgm_config WHERE id = 0"
+  ).get();
   return {
-    bgmAPI: config.bgmAPI || process.env.bgmAPI?.replace(/\/+$/, "") || "https://api.bgm.tv",
-    bgmLain: config.bgmLain || process.env.bgmLain?.replace(/\/+$/, "") || "https://lain.bgm.tv",
+    bgmAPI: row?.bgmAPI ?? "",
+    bgmLain: row?.bgmLain ?? "",
+    disableMirrors: row?.disableMirrors === 1,
   };
 }
 
-// An empty field removes only that override. Keep path prefixes used by reverse proxies.
-export function parseProxy(value: unknown): string | undefined {
+export function getBgmUrls(db: Database): BgmUrls {
+  const config = getBgmConfig(db);
+  if (config.disableMirrors) return official;
+  return {
+    bgmAPI: config.bgmAPI || process.env.bgmAPI?.replace(/\/+$/, "") || official.bgmAPI,
+    bgmLain: config.bgmLain || process.env.bgmLain?.replace(/\/+$/, "") || official.bgmLain,
+  };
+}
+
+// An empty field removes only that override. Keep any path prefix used by the mirror.
+export function parseMirror(value: unknown): string | undefined {
   if (typeof value !== "string") return;
   const address = value.trim();
   if (!address) return "";
